@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My server - Simulador de Servidores</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Animaciones sutiles para luces de estado */
+        @keyframes pulse-green {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.95); }
+        }
+        .led-online {
+            animation: pulse-green 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        /* Scrollbar personalizada */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569; 
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-200 font-sans min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white">
+
+    <!-- Barra Superior / Header -->
+    <header class="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <!-- Icono de Rack -->
+                <div class="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-lg shadow-indigo-500/10">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        My server
+                        <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 font-mono">Cloud Hosting</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 hidden sm:block">Consola de Administración de Servidores Dedicados</p>
+                </div>
+            </div>
+
+            <!-- Resumen Global Rápido y Guardado -->
+            <div class="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm font-mono bg-slate-950/60 px-3 sm:px-4 py-2 rounded-xl border border-slate-800/80">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 led-online"></span>
+                    <span class="text-slate-400 hidden sm:inline">Nodos:</span>
+                    <span id="global-nodes" class="text-white font-semibold">1/6</span>
+                </div>
+                <div class="hidden md:flex items-center gap-2 border-l border-slate-800 pl-4">
+                    <span class="text-slate-400">RAM Asignada:</span>
+                    <span id="global-ram" class="text-indigo-400 font-semibold">4 GB</span>
+                </div>
+                <div class="hidden lg:flex items-center gap-2 border-l border-slate-800 pl-4">
+                    <span class="text-slate-400">Almacenamiento:</span>
+                    <span id="global-storage" class="text-cyan-400 font-semibold">50 GB</span>
+                </div>
+                <!-- Indicador de Guardado -->
+                <div class="flex items-center gap-2 border-l border-slate-800 pl-3 sm:pl-4">
+                    <button onclick="manualSave()" title="Guardar configuración en el navegador" class="flex items-center gap-1.5 text-xs bg-slate-800/90 hover:bg-slate-700 text-emerald-400 px-2.5 py-1 rounded-lg border border-slate-700/80 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                        </svg>
+                        <span id="save-status-text" class="hidden sm:inline">Guardado</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Banner de Estado del Centro de Datos -->
+        <div class="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/50 border border-slate-800/80 rounded-2xl p-4 sm:px-6">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-semibold text-slate-200">Infraestructura Dedicada &bull; Región Sudamérica (SCL-01)</h2>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">99.98% Uptime</span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">Ajusta los recursos asignados a tus instancias en tiempo real con <span class="font-mono text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded">-</span> / <span class="font-mono text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded">+</span> o despliega nuevos nodos en tus ranuras contratadas.</p>
+            </div>
+            <div class="flex items-center gap-2 self-start sm:self-center">
+                <button onclick="resetAllData()" title="Restablecer de fábrica" class="text-xs font-medium bg-slate-900 hover:bg-rose-950/50 text-slate-400 hover:text-rose-400 px-3 py-2 rounded-xl border border-slate-800 hover:border-rose-500/30 transition">
+                    Reiniciar
+                </button>
+                <button onclick="addNewRackRow()" class="text-xs font-medium bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 px-3.5 py-2 rounded-xl border border-indigo-500/30 transition flex items-center gap-1.5 shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                    Ampliar Rack (+3)
+                </button>
+            </div>
+        </div>
+
+        <!-- Cuadrícula de Servidores y Espacios Vacíos -->
+        <div id="servers-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <!-- Las tarjetas se renderizan dinámicamente con JavaScript -->
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-900 py-6 text-center text-xs text-slate-500">
+        <p>My server Cloud Infrastructure &bull; Protección Anti-DDoS Activa &bull; Red Fibra 10 Gbps</p>
+    </footer>
+
+    <!-- Modal Inicial / Creación de Servidor (Nombrar Servidor) -->
+    <div id="naming-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm transition-opacity duration-300">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl transform transition-all">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mb-5">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01" />
+                </svg>
+            </div>
+            
+            <h3 id="modal-title" class="text-xl font-bold text-white">Configura tu primer servidor</h3>
+            <p id="modal-desc" class="text-sm text-slate-400 mt-1.5 mb-6">Asigna un nombre identificador a este nodo (por ejemplo, el nombre de un juego o aplicación que vayas a alojar).</p>
+
+            <form id="server-name-form" onsubmit="handleNameSubmit(event)">
+                <div class="mb-4">
+                    <label for="server-name-input" class="block text-xs font-medium text-slate-300 uppercase tracking-wider mb-2">Nombre del Servidor</label>
+                    <input type="text" id="server-name-input" required maxlength="28" autocomplete="off"
+                        placeholder="Ej: Minecraft Survival, Counter-Strike, Web..."
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-4 py-3 text-white placeholder-slate-600 outline-none transition font-medium">
+                    <p id="input-error" class="text-rose-400 text-xs mt-1.5 hidden">Por favor, escribe un nombre válido.</p>
+                </div>
+
+                <!-- Sugerencias rápidas -->
+                <div class="mb-6">
+                    <span class="text-[11px] text-slate-500 block mb-2">Sugerencias rápidas:</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="fillSuggestion('Minecraft Mundo')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-lg border border-slate-700/70 transition">Minecraft Mundo</button>
+                        <button type="button" onclick="fillSuggestion('Terraria Coop')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-lg border border-slate-700/70 transition">Terraria Coop</button>
+                        <button type="button" onclick="fillSuggestion('CS2 Competitivo')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-lg border border-slate-700/70 transition">CS2 Competitivo</button>
+                        <button type="button" onclick="fillSuggestion('GTA Roleplay')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1 rounded-lg border border-slate-700/70 transition">GTA Roleplay</button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3">
+                    <button type="button" id="modal-cancel-btn" onclick="closeModal()" class="hidden px-4 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="w-full sm:w-auto px-6 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 transition">
+                        Confirmar Servidor
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal de Activación de Suscripción (Paso 2 tras nombrar el primer servidor) -->
+    <div id="subscription-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md transition-opacity duration-300">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+            
+            <!-- Vista del Formulario de Pago -->
+            <div id="payment-form-view">
+                <div class="flex items-center justify-between mb-5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="text-lg font-bold text-white">Activar suscripción</h3>
+                            <p class="text-xs text-slate-400">Plan Dedicado Cloud &bull; <span id="sub-server-name" class="text-indigo-400 font-semibold">Servidor</span></p>
+                        </div>
+                    </div>
+                    <span class="text-xs font-mono bg-slate-800 text-emerald-400 px-2.5 py-1 rounded-lg border border-slate-700">$29.99/mes</span>
+                </div>
+
+                <form id="subscription-form" onsubmit="handleSubscriptionSubmit(event)" class="space-y-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="card-number" class="block text-xs font-medium text-slate-300 uppercase tracking-wider">Número de la tarjeta</label>
+                            <button type="button" onclick="fillDemoCard()" class="text-[11px] text-indigo-400 hover:text-indigo-300 underline transition">Autocompletar demo</button>
+                        </div>
+                        <div class="relative">
+                            <input type="text" id="card-number" required maxlength="19" autocomplete="off"
+                                oninput="formatCardNumber(this)"
+                                placeholder="4532 •••• •••• 8842"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 outline-none transition font-mono text-sm">
+                            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">VISA / MC</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="card-holder" class="block text-xs font-medium text-slate-300 uppercase tracking-wider mb-1.5">Propietario</label>
+                        <input type="text" id="card-holder" required maxlength="36" autocomplete="off"
+                            placeholder="NOMBRE DEL TITULAR"
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 outline-none transition uppercase text-sm font-medium">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label for="card-expiry" class="block text-xs font-medium text-slate-300 uppercase tracking-wider mb-1.5">Fecha de vencimiento</label>
+                            <input type="text" id="card-expiry" required maxlength="5" autocomplete="off"
+                                oninput="formatExpiry(this)"
+                                placeholder="MM/AA"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 outline-none transition font-mono text-sm text-center">
+                        </div>
+                        <div>
+                            <label for="card-cvv" class="block text-xs font-medium text-slate-300 uppercase tracking-wider mb-1.5">N° de verificación</label>
+                            <input type="text" id="card-cvv" required maxlength="4" autocomplete="off"
+                                oninput="this.value = this.value.replace(/\D/g, '')"
+                                placeholder="CVV"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-4 py-2.5 text-white placeholder-slate-600 outline-none transition font-mono text-sm text-center">
+                        </div>
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="submit" id="pay-submit-btn" class="w-full py-3 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                            </svg>
+                            <span>Activar y Confirmar Pago</span>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-center text-slate-500 flex items-center justify-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        Conexión cifrada TLS 1.3 &bull; Activación instantánea de nodo
+                    </p>
+                </form>
+            </div>
+
+            <!-- Vista de Procesando / Cobro Aprobado -->
+            <div id="payment-status-view" class="hidden py-8 text-center">
+                <div id="payment-spinner" class="flex flex-col items-center">
+                    <div class="w-14 h-14 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin mb-4"></div>
+                    <h4 class="text-base font-semibold text-white">Verificando tarjeta con el banco...</h4>
+                    <p class="text-xs text-slate-400 mt-1 font-mono">AUTH-CODE: #99482-SCL</p>
+                </div>
+
+                <div id="payment-approved" class="hidden flex-col items-center">
+                    <div class="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-500 flex items-center justify-center text-emerald-400 mb-4 shadow-lg shadow-emerald-500/20">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                    </div>
+                    <h4 class="text-xl font-bold text-emerald-400 tracking-tight">Cobro aprobado</h4>
+                    <p class="text-xs text-slate-300 mt-1.5">Suscripción mensual activada correctamente.</p>
+                    <p class="text-[11px] font-mono text-slate-500 mt-1">Transacción #TXN-849201 &bull; Desplegando servidor...</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Notificación Toast (Sin usar alert) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-800 border border-slate-700 text-slate-200 px-4 py-3 rounded-xl shadow-xl flex items-center gap-3 text-sm">
+            <span id="toast-icon" class="w-2 h-2 rounded-full bg-indigo-400"></span>
+            <span id="toast-message">Acción completada</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Configuración de niveles de Hardware (Sin sistema de economía, 100% libre)
+         * Cada array define los pasos posibles al mejorar o empeorar cada componente.
+         */
+        const RAM_TIERS = [
+            { label: '512 MB', valueGB: 0.5, desc: 'Básico / Ligero' },
+            { label: '1 GB', valueGB: 1, desc: 'Uso mínimo' },
+            { label: '2 GB', valueGB: 2, desc: 'Estándar inicial' },
+            { label: '4 GB', valueGB: 4, desc: 'Recomendado ligero' },
+            { label: '8 GB', valueGB: 8, desc: 'Multijugador medio' },
+            { label: '16 GB', valueGB: 16, desc: 'Alto rendimiento' },
+            { label: '32 GB', valueGB: 32, desc: 'Mods pesados / Comunidad' },
+            { label: '64 GB', valueGB: 64, desc: 'Dedicado Enterprise' },
+            { label: '128 GB', valueGB: 128, desc: 'Clúster Extremo' }
+        ];
+
+        const STORAGE_TIERS = [
+            { label: '10 GB HDD', valueGB: 10, type: 'HDD' },
+            { label: '25 GB SSD', valueGB: 25, type: 'SSD' },
+            { label: '50 GB SSD', valueGB: 50, type: 'SSD' },
+            { label: '120 GB NVMe', valueGB: 120, type: 'NVMe' },
+            { label: '250 GB NVMe', valueGB: 250, type: 'NVMe' },
+            { label: '500 GB NVMe', valueGB: 500, type: 'NVMe' },
+            { label: '1 TB NVMe', valueGB: 1024, type: 'NVMe' },
+            { label: '2 TB NVMe', valueGB: 2048, type: 'NVMe' },
+            { label: '4 TB RAID', valueGB: 4096, type: 'RAID' }
+        ];
+
+        const CPU_TIERS = [
+            { label: '1 vCPU @ 2.0 GHz', cores: 1, tierName: 'Básico' },
+            { label: '2 vCPU @ 2.6 GHz', cores: 2, tierName: 'Dual-Core' },
+            { label: '4 vCPU @ 3.2 GHz', cores: 4, tierName: 'Quad-Core' },
+            { label: '6 vCPU @ 3.7 GHz', cores: 6, tierName: 'Hexa-Core' },
+            { label: '8 vCPU @ 4.2 GHz', cores: 8, tierName: 'Octa-Core Pro' },
+            { label: '12 vCPU @ 4.7 GHz', cores: 12, tierName: 'Ryzen / Xeon High' },
+            { label: '16 vCPU @ 5.0 GHz', cores: 16, tierName: 'Ultra Dedicado' },
+            { label: '32 vCPU @ 5.4 GHz', cores: 32, tierName: 'Threadripper Max' }
+        ];
+
+        // Estado principal de la aplicación
+        const STORAGE_KEY = 'my_server_cloud_state_v1';
+
+        const DEFAULT_SLOTS = [
+            {
+                id: 0,
+                name: 'Servidor Principal',
+                ramIndex: 3,      // 4 GB
+                storageIndex: 2,  // 50 GB SSD
+                cpuIndex: 2,      // 4 vCPU
+                online: true,
+                ip: '45.236.128.14:25565',
+                region: 'SCL-01',
+                ping: 14
+            },
+            null,
+            null,
+            null,
+            null,
+            null
+        ];
+
+        let slots = JSON.parse(JSON.stringify(DEFAULT_SLOTS));
+
+        // Control del modal
+        let activeModalSlotIndex = 0;
+        let modalMode = 'initial'; // 'initial' | 'create' | 'rename'
+
+        /**
+         * Carga el estado guardado desde localStorage si existe
+         */
+        function loadSavedState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        slots = parsed;
+                        return true;
+                    }
+                }
+            } catch (e) {
+                console.error('Error al cargar guardado:', e);
+            }
+            return false;
+        }
+
+        /**
+         * Guarda automáticamente el estado en localStorage
+         */
+        function saveState(showIndicator = false) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(slots));
+                const statusEl = document.getElementById('save-status-text');
+                if (statusEl) {
+                    statusEl.textContent = 'Guardado';
+                }
+                if (showIndicator) {
+                    showToast('Configuración de servidores guardada localmente.');
+                }
+            } catch (e) {
+                console.error('Error al guardar:', e);
+            }
+        }
+
+        function manualSave() {
+            saveState(true);
+        }
+
+        function resetAllData() {
+            localStorage.removeItem(STORAGE_KEY);
+            slots = JSON.parse(JSON.stringify(DEFAULT_SLOTS));
+            renderGrid();
+            openNamingModal(0, 'initial');
+            showToast('Consola restablecida a valores iniciales.');
+        }
+
+        /**
+         * Inicialización al cargar la ventana
+         */
+        window.onload = function() {
+            const hasSavedData = loadSavedState();
+            renderGrid();
+            if (!hasSavedData) {
+                openNamingModal(0, 'initial');
+            }
+            // Simulación sutil de variación de ping en vivo para mayor realismo
+            setInterval(() => {
+                let updated = false;
+                slots.forEach(s => {
+                    if (s && s.online) {
+                        s.ping = Math.floor(11 + Math.random() * 8);
+                        updated = true;
+                    }
+                });
+                if (updated) {
+                    document.querySelectorAll('.live-ping').forEach((el, idx) => {
+                        const activeServers = slots.filter(s => s !== null);
+                        if (activeServers[idx] && activeServers[idx].online) {
+                            el.textContent = `${activeServers[idx].ping} ms`;
+                        }
+                    });
+                }
+            }, 3500);
+        };
+
+        /**
+         * Abre el modal para nombrar o renombrar un servidor
+         */
+        function openNamingModal(slotIndex, mode) {
+            activeModalSlotIndex = slotIndex;
+            modalMode = mode;
+
+            const modal = document.getElementById('naming-modal');
+            const title = document.getElementById('modal-title');
+            const desc = document.getElementById('modal-desc');
+            const input = document.getElementById('server-name-input');
+            const cancelBtn = document.getElementById('modal-cancel-btn');
+            const errorMsg = document.getElementById('input-error');
+
+            errorMsg.classList.add('hidden');
+
+            if (mode === 'initial') {
+                title.textContent = '¡Bienvenido a My server!';
+                desc.textContent = 'Te hemos asignado tu primer servidor. Ponle un nombre (por ejemplo, el nombre de un juego) para ponerlo en marcha.';
+                input.value = '';
+                cancelBtn.classList.add('hidden');
+            } else if (mode === 'create') {
+                title.textContent = `Nuevo Servidor (Ranura #${slotIndex + 1})`;
+                desc.textContent = 'Asigna un nombre para desplegar este nuevo servidor en el espacio vacío.';
+                input.value = '';
+                cancelBtn.classList.remove('hidden');
+            } else if (mode === 'rename') {
+                title.textContent = 'Renombrar Servidor';
+                desc.textContent = 'Cambia el nombre identificador de este servidor.';
+                input.value = slots[slotIndex].name;
+                cancelBtn.classList.remove('hidden');
+            }
+
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                input.focus();
+                input.select();
+            }, 50);
+        }
+
+        /**
+         * Cierra el modal (solo permitido si no es el nombramiento obligatorio inicial)
+         */
+        function closeModal() {
+            if (modalMode === 'initial') return;
+            document.getElementById('naming-modal').classList.add('hidden');
+        }
+
+        /**
+         * Rellena el input con una sugerencia de nombre
+         */
+        function fillSuggestion(text) {
+            const input = document.getElementById('server-name-input');
+            input.value = text;
+            input.focus();
+            document.getElementById('input-error').classList.add('hidden');
+        }
+
+        /**
+         * Procesa el envío del formulario de nombre
+         */
+        function handleNameSubmit(event) {
+            event.preventDefault();
+            const input = document.getElementById('server-name-input');
+            const cleanName = input.value.trim();
+
+            if (!cleanName) {
+                document.getElementById('input-error').classList.remove('hidden');
+                return;
+            }
+
+            if (modalMode === 'initial') {
+                slots[0].name = cleanName;
+                document.getElementById('naming-modal').classList.add('hidden');
+                saveState();
+                renderGrid();
+                openSubscriptionModal(cleanName);
+                return;
+            } else if (modalMode === 'create') {
+                const randomPort = 25565 + activeModalSlotIndex * 10;
+                slots[activeModalSlotIndex] = {
+                    id: activeModalSlotIndex,
+                    name: cleanName,
+                    ramIndex: 2,      // Empieza en 2 GB
+                    storageIndex: 1,  // Empieza en 25 GB SSD
+                    cpuIndex: 1,      // Empieza en 2 vCPU
+                    online: true,
+                    ip: `45.236.128.${14 + activeModalSlotIndex}:${randomPort}`,
+                    region: 'SCL-01',
+                    ping: Math.floor(12 + Math.random() * 6)
+                };
+                document.getElementById('naming-modal').classList.add('hidden');
+                showToast(`Nuevo servidor "${cleanName}" desplegado en SCL-01.`);
+            } else if (modalMode === 'rename') {
+                slots[activeModalSlotIndex].name = cleanName;
+                document.getElementById('naming-modal').classList.add('hidden');
+                showToast(`Alias actualizado a "${cleanName}".`);
+            }
+
+            saveState();
+            renderGrid();
+        }
+
+        /**
+         * Mejora o empeora una característica específica (ram, storage, cpu) sin costo
+         */
+        function modifyHardware(slotIndex, component, delta) {
+            const server = slots[slotIndex];
+            if (!server) return;
+
+            if (component === 'ram') {
+                const nextIdx = server.ramIndex + delta;
+                if (nextIdx >= 0 && nextIdx < RAM_TIERS.length) {
+                    server.ramIndex = nextIdx;
+                }
+            } else if (component === 'storage') {
+                const nextIdx = server.storageIndex + delta;
+                if (nextIdx >= 0 && nextIdx < STORAGE_TIERS.length) {
+                    server.storageIndex = nextIdx;
+                }
+            } else if (component === 'cpu') {
+                const nextIdx = server.cpuIndex + delta;
+                if (nextIdx >= 0 && nextIdx < CPU_TIERS.length) {
+                    server.cpuIndex = nextIdx;
+                }
+            }
+
+            saveState();
+            renderGrid();
+        }
+
+        /**
+         * Abre la ventana de activación de suscripción tras nombrar el primer servidor
+         */
+        function openSubscriptionModal(serverName) {
+            const subModal = document.getElementById('subscription-modal');
+            const nameLabel = document.getElementById('sub-server-name');
+            const formView = document.getElementById('payment-form-view');
+            const statusView = document.getElementById('payment-status-view');
+            const spinner = document.getElementById('payment-spinner');
+            const approved = document.getElementById('payment-approved');
+
+            nameLabel.textContent = serverName;
+            formView.classList.remove('hidden');
+            statusView.classList.add('hidden');
+            spinner.classList.remove('hidden');
+            approved.classList.add('hidden');
+            approved.classList.remove('flex');
+
+            subModal.classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('card-number').focus();
+            }, 50);
+        }
+
+        function formatCardNumber(input) {
+            let digits = input.value.replace(/\D/g, '').substring(0, 16);
+            input.value = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+        }
+
+        function formatExpiry(input) {
+            let digits = input.value.replace(/\D/g, '').substring(0, 4);
+            if (digits.length >= 3) {
+                input.value = digits.substring(0, 2) + '/' + digits.substring(2);
+            } else {
+                input.value = digits;
+            }
+        }
+
+        function fillDemoCard() {
+            document.getElementById('card-number').value = '4532 8910 4421 8842';
+            document.getElementById('card-holder').value = 'USUARIO PREMIUM';
+            document.getElementById('card-expiry').value = '09/29';
+            document.getElementById('card-cvv').value = '734';
+        }
+
+        function handleSubscriptionSubmit(event) {
+            event.preventDefault();
+            const formView = document.getElementById('payment-form-view');
+            const statusView = document.getElementById('payment-status-view');
+            const spinner = document.getElementById('payment-spinner');
+            const approved = document.getElementById('payment-approved');
+
+            // No almacenamos ningún dato de tarjeta; pasamos directo a la simulación visual
+            event.target.reset();
+            formView.classList.add('hidden');
+            statusView.classList.remove('hidden');
+
+            setTimeout(() => {
+                spinner.classList.add('hidden');
+                approved.classList.remove('hidden');
+                approved.classList.add('flex');
+
+                setTimeout(() => {
+                    document.getElementById('subscription-modal').classList.add('hidden');
+                    showToast(`Cobro aprobado. Instancia "${slots[0].name}" activa y en línea.`);
+                }, 1700);
+            }, 1300);
+        }
+
+        /**
+         * Enciende o apaga visualmente un servidor
+         */
+        function togglePower(slotIndex) {
+            if (!slots[slotIndex]) return;
+            slots[slotIndex].online = !slots[slotIndex].online;
+            const statusText = slots[slotIndex].online ? 'encendido' : 'apagado';
+            saveState();
+            showToast(`"${slots[slotIndex].name}" ${statusText}.`);
+            renderGrid();
+        }
+
+        /**
+         * Libera un espacio eliminando el servidor (excepto si solo queda 1 servidor)
+         */
+        function removeServer(slotIndex) {
+            const activeCount = slots.filter(s => s !== null).length;
+            if (activeCount <= 1) {
+                showToast('Debes mantener al menos un servidor activo.', true);
+                return;
+            }
+            const oldName = slots[slotIndex].name;
+            slots[slotIndex] = null;
+            saveState();
+            showToast(`Servidor "${oldName}" retirado. Espacio liberado.`);
+            renderGrid();
+        }
+
+        /**
+         * Añade 3 espacios vacíos adicionales al centro de datos
+         */
+        function addNewRackRow() {
+            slots.push(null, null, null);
+            saveState();
+            showToast('Se han habilitado 3 nuevos espacios vacíos.');
+            renderGrid();
+        }
+
+        /**
+         * Actualiza las métricas globales de la barra superior
+         */
+        function updateGlobalStats() {
+            let activeCount = 0;
+            let totalRam = 0;
+            let totalStorage = 0;
+
+            slots.forEach(server => {
+                if (server) {
+                    activeCount++;
+                    totalRam += RAM_TIERS[server.ramIndex].valueGB;
+                    totalStorage += STORAGE_TIERS[server.storageIndex].valueGB;
+                }
+            });
+
+            document.getElementById('global-nodes').textContent = `${activeCount}/${slots.length}`;
+            document.getElementById('global-ram').textContent = totalRam >= 1 ? `${totalRam} GB` : `${totalRam * 1024} MB`;
+            
+            if (totalStorage >= 1024) {
+                document.getElementById('global-storage').textContent = `${(totalStorage / 1024).toFixed(1)} TB`;
+            } else {
+                document.getElementById('global-storage').textContent = `${totalStorage} GB`;
+            }
+        }
+
+        /**
+         * Renderiza todas las tarjetas de servidores y espacios vacíos
+         */
+        function renderGrid() {
+            const grid = document.getElementById('servers-grid');
+            grid.innerHTML = '';
+
+            slots.forEach((server, index) => {
+                if (server) {
+                    grid.appendChild(createServerCard(server, index));
+                } else {
+                    grid.appendChild(createEmptySlotCard(index));
+                }
+            });
+
+            updateGlobalStats();
+        }
+
+        /**
+         * Genera el elemento DOM de un Servidor Activo
+         */
+        function createServerCard(server, index) {
+            const ram = RAM_TIERS[server.ramIndex];
+            const storage = STORAGE_TIERS[server.storageIndex];
+            const cpu = CPU_TIERS[server.cpuIndex];
+
+            // Porcentajes para barras de progreso visuales
+            const ramPercent = Math.round(((server.ramIndex + 1) / RAM_TIERS.length) * 100);
+            const storagePercent = Math.round(((server.storageIndex + 1) / STORAGE_TIERS.length) * 100);
+            const cpuPercent = Math.round(((server.cpuIndex + 1) / CPU_TIERS.length) * 100);
+
+            // Cálculo de rendimiento general (Tier Badge)
+            const avgScore = (ramPercent + storagePercent + cpuPercent) / 3;
+            let badgeText = 'Básico';
+            let badgeColor = 'text-slate-400 bg-slate-800 border-slate-700';
+            if (avgScore > 75) {
+                badgeText = 'Extremo';
+                badgeColor = 'text-amber-400 bg-amber-500/10 border-amber-500/30';
+            } else if (avgScore > 45) {
+                badgeText = 'Potente';
+                badgeColor = 'text-indigo-400 bg-indigo-500/10 border-indigo-500/30';
+            } else if (avgScore > 25) {
+                badgeText = 'Estándar';
+                badgeColor = 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30';
+            }
+
+            const card = document.createElement('div');
+            card.className = `bg-slate-900 border ${server.online ? 'border-slate-800 hover:border-slate-700' : 'border-slate-800/50 opacity-80'} rounded-2xl p-5 flex flex-col justify-between shadow-xl transition-all duration-200`;
+
+            card.innerHTML = `
+                <div>
+                    <!-- Cabecera del Nodo -->
+                    <div class="flex items-start justify-between gap-2 pb-4 border-b border-slate-800/80">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <!-- LED de Estado -->
+                            <button onclick="togglePower(${index})" title="${server.online ? 'Apagar servidor' : 'Encender servidor'}" 
+                                class="w-8 h-8 rounded-xl flex-shrink-0 flex items-center justify-center transition ${server.online ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20' : 'bg-slate-800 text-slate-500 border border-slate-700 hover:text-slate-300'}">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+                                </svg>
+                            </button>
+
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <h3 class="text-base font-bold text-white truncate" title="${escapeHTML(server.name)}">${escapeHTML(server.name)}</h3>
+                                    <button onclick="openNamingModal(${index}, 'rename')" title="Cambiar nombre" class="text-slate-500 hover:text-indigo-400 transition p-1 rounded-lg hover:bg-slate-800">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                        </svg>
+                                    </button>
+                                </div>
+                                <div class="flex items-center gap-2 mt-0.5">
+                                    <span class="inline-block w-1.5 h-1.5 rounded-full ${server.online ? 'bg-emerald-400 led-online' : 'bg-rose-500'}"></span>
+                                    <span class="text-[11px] font-mono text-slate-400">${server.online ? 'ACTIVO' : 'DETENIDO'} &bull; ${server.ip}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-md border ${badgeColor}">
+                                ${badgeText}
+                            </span>
+                            ${slots.filter(s => s !== null).length > 1 ? `
+                            <button onclick="removeServer(${index})" title="Eliminar servidor" class="text-slate-600 hover:text-rose-400 p-1 rounded-lg hover:bg-slate-800 transition">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Especificaciones de Hardware -->
+                    <div class="space-y-4 mt-4">
+                        
+                        <!-- PROCESADOR (CPU) -->
+                        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <div class="flex items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-purple-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+                                    </svg>
+                                    <span class="text-xs font-medium text-slate-300">Procesador</span>
+                                </div>
+                                <span class="text-[11px] font-mono text-purple-400">${cpu.tierName}</span>
+                            </div>
+                            
+                            <div class="flex items-center justify-between gap-2 my-2">
+                                <button onclick="modifyHardware(${index}, 'cpu', -1)" ${server.cpuIndex === 0 ? 'disabled' : ''}
+                                    class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/30 disabled:opacity-30 disabled:pointer-events-none border border-slate-700 flex items-center justify-center font-bold text-slate-300 transition" title="Empeorar Procesador">
+                                    -
+                                </button>
+                                <span class="font-mono text-sm font-semibold text-white text-center">${cpu.label}</span>
+                                <button onclick="modifyHardware(${index}, 'cpu', 1)" ${server.cpuIndex === CPU_TIERS.length - 1 ? 'disabled' : ''}
+                                    class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/30 disabled:opacity-30 disabled:pointer-events-none border border-slate-700 flex items-center justify-center font-bold text-slate-300 transition" title="Mejorar Procesador">
+                                    +
+                                </button>
+                            </div>
+
+                            <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+                                <div class="bg-purple-500 h-full rounded-full transition-all duration-300" style="width: ${cpuPercent}%"></div>
+                            </div>
+                        </div>
+
+                        <!-- MEMORIA RAM -->
+                        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <div class="flex items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                    </svg>
+                                    <span class="text-xs font-medium text-slate-300">Memoria RAM</span>
+                                </div>
+                                <span class="text-[11px] font-mono text-indigo-400">${ram.desc}</span>
+                            </div>
+                            
+                            <div class="flex items-center justify-between gap-2 my-2">
+                                <button onclick="modifyHardware(${index}, 'ram', -1)" ${server.ramIndex === 0 ? 'disabled' : ''}
+                                    class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/30 disabled:opacity-30 disabled:pointer-events-none border border-slate-700 flex items-center justify-center font-bold text-slate-300 transition" title="Reducir RAM">
+                                    -
+                                </button>
+                                <span class="font-mono text-sm font-semibold text-white text-center">${ram.label}</span>
+                                <button onclick="modifyHardware(${index}, 'ram', 1)" ${server.ramIndex === RAM_TIERS.length - 1 ? 'disabled' : ''}
+                                    class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/30 disabled:opacity-30 disabled:pointer-events-none border border-slate-700 flex items-center justify-center font-bold text-slate-300 transition" title="Ampliar RAM">
+                                    +
+                                </button>
+                            </div>
+
+                            <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+                                <div class="bg-indigo-500 h-full rounded-full transition-all duration-300" style="width: ${ramPercent}%"></div>
+                            </div>
+                        </div>
+
+                        <!-- ALMACENAMIENTO -->
+                        <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl p-3">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <div class="flex items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                                    </svg>
+                                    <span class="text-xs font-medium text-slate-300">Almacenamiento</span>
+                                </div>
+                                <span class="text-[11px] font-mono text-cyan-400">Unidad ${storage.type}</span>
+                            </div>
+                            
+                            <div class="flex items-center justify-between gap-2 my-2">
+                                <button onclick="modifyHardware(${index}, 'storage', -1)" ${server.storageIndex === 0 ? 'disabled' : ''}
+                                    class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/30 disabled:opacity-30 disabled:pointer-events-none border border-slate-700 flex items-center justify-center font-bold text-slate-300 transition" title="Reducir Almacenamiento">
+                                    -
+                                </button>
+                                <span class="font-mono text-sm font-semibold text-white text-center">${storage.label}</span>
+                                <button onclick="modifyHardware(${index}, 'storage', 1)" ${server.storageIndex === STORAGE_TIERS.length - 1 ? 'disabled' : ''}
+                                    class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/30 disabled:opacity-30 disabled:pointer-events-none border border-slate-700 flex items-center justify-center font-bold text-slate-300 transition" title="Ampliar Almacenamiento">
+                                    +
+                                </button>
+                            </div>
+
+                            <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+                                <div class="bg-cyan-500 h-full rounded-full transition-all duration-300" style="width: ${storagePercent}%"></div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Pie de Tarjeta Realista -->
+                <div class="mt-4 pt-3 border-t border-slate-800/60 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                    <span>NODO #0${index + 1} &bull; ${server.region || 'SCL-01'}</span>
+                    <span class="${server.online ? 'text-emerald-400' : 'text-slate-500'} flex items-center gap-1.5">
+                        <span class="live-ping">${server.online ? (server.ping || 14) + ' ms' : '-- ms'}</span>
+                        <span class="text-slate-600">|</span>
+                        <span class="text-indigo-400">10 Gbps</span>
+                    </span>
+                </div>
+            `;
+
+            return card;
+        }
+
+        /**
+         * Genera el elemento DOM de un Espacio Vacío para agregar otro servidor
+         */
+        function createEmptySlotCard(index) {
+            const slotDiv = document.createElement('button');
+            slotDiv.onclick = () => openNamingModal(index, 'create');
+            slotDiv.className = "group min-h-[380px] rounded-2xl border-2 border-dashed border-slate-800 hover:border-indigo-500/60 bg-slate-900/25 hover:bg-slate-900/60 p-6 flex flex-col items-center justify-center text-center transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/40";
+
+            slotDiv.innerHTML = `
+                <div class="w-14 h-14 rounded-2xl bg-slate-800/80 group-hover:bg-indigo-600/20 border border-slate-700 group-hover:border-indigo-500/40 flex items-center justify-center text-slate-400 group-hover:text-indigo-400 transition-all duration-200 mb-4 shadow-inner">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                </div>
+                <span class="text-sm font-semibold text-slate-300 group-hover:text-white transition">Agregar Servidor</span>
+                <span class="text-xs text-slate-500 mt-1 max-w-[200px]">Espacio vacío disponible en el rack (Ranura #0${index + 1})</span>
+                <span class="mt-4 text-[11px] font-mono px-3 py-1 rounded-full bg-slate-800/80 text-slate-400 group-hover:bg-indigo-600 group-hover:text-white transition">
+                    + Desplegar Nodo
+                </span>
+            `;
+
+            return slotDiv;
+        }
+
+        /**
+         * Muestra una notificación flotante temporal
+         */
+        let toastTimeout;
+        function showToast(message, isWarning = false) {
+            const toast = document.getElementById('toast');
+            const msgEl = document.getElementById('toast-message');
+            const iconEl = document.getElementById('toast-icon');
+
+            msgEl.textContent = message;
+            iconEl.className = `w-2 h-2 rounded-full ${isWarning ? 'bg-amber-400' : 'bg-emerald-400'}`;
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2800);
+        }
+
+        /**
+         * Escapa caracteres HTML para evitar inyecciones al mostrar nombres personalizados
+         */
+        function escapeHTML(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
